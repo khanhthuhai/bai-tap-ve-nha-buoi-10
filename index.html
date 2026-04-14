@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Danh sách Sinh viên (Đọc file XLSX)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f9f9f9; }
+        h2 { color: #333; }
+        .upload-section { margin-bottom: 20px; padding: 15px; background-color: #fff; border: 1px solid #ddd; border-radius: 5px; }
+        table { width: 100%; border-collapse: collapse; background-color: #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+        th { background-color: #0056b3; color: white; }
+        tr:nth-child(even) { background-color: #f2f2f2; }
+    </style>
+</head>
+<body>
+
+    <h2>Quản lý Danh sách Sinh viên (Đọc File Excel .xlsx)</h2>
+    
+    <div class="upload-section">
+        <label for="fileInput"><b>Chọn file Excel (.xlsx):</b></label>
+        <input type="file" id="fileInput" accept=".xlsx, .xls" />
+    </div>
+
+    <table id="studentTable">
+        <thead>
+            <tr>
+                <th>STT</th>
+                <th>Mã SV</th>
+                <th>Họ tên</th>
+                <th>Khóa học</th>
+                <th>Tên Khoa</th>
+                <th>Email</th>
+            </tr>
+        </thead>
+        <tbody>
+            </tbody>
+    </table>
+
+    <script>
+        class Student {
+            constructor(stt, msv, fullName) {
+                this.stt = stt;
+                this.msv = String(msv); // Đảm bảo mã SV luôn là chuỗi
+                this.fullName = String(fullName); // Đảm bảo tên luôn là chuỗi
+                this.course = this.getCourse();
+                this.department = this.getDepartment();
+                this.email = this.generateEmail();
+            }
+
+            removeVietnameseTones(str) {
+                str = str.replace(/à|á|ạ|ả|ã|â|ầ|ấ|ậ|ẩ|ẫ|ă|ằ|ắ|ặ|ẳ|ẵ/g,"a"); 
+                str = str.replace(/è|é|ẹ|ẻ|ẽ|ê|ề|ế|ệ|ể|ễ/g,"e"); 
+                str = str.replace(/ì|í|ị|ỉ|ĩ/g,"i"); 
+                str = str.replace(/ò|ó|ọ|ỏ|õ|ô|ồ|ố|ộ|ổ|ỗ|ơ|ờ|ớ|ợ|ở|ỡ/g,"o"); 
+                str = str.replace(/ù|ú|ụ|ủ|ũ|ư|ừ|ứ|ự|ử|ữ/g,"u"); 
+                str = str.replace(/ỳ|ý|ỵ|ỷ|ỹ/g,"y"); 
+                str = str.replace(/đ/g,"d");
+                return str.toLowerCase();
+            }
+
+            generateEmail() {
+                let cleanName = this.removeVietnameseTones(this.fullName.trim());
+                let parts = cleanName.split(" ").filter(p => p.length > 0);
+                if (parts.length === 0) return "";
+                
+                let firstName = parts[parts.length - 1]; 
+                let initials = "";
+                for(let i = 0; i < parts.length - 1; i++) {
+                    initials += parts[i][0];
+                }
+                return `${firstName}${initials}.${this.msv.toLowerCase()}@hvnh.edu.vn`;
+            }
+
+            getCourse() {
+                let prefix = this.msv.substring(0, 2);
+                return !isNaN(prefix) ? `Khóa ${prefix}` : "Chưa rõ";
+            }
+
+            getDepartment() {
+                let code = this.msv.toUpperCase();
+                if (code.includes("A404")) return "Hệ thống thông tin quản lý";
+                if (code.includes("A401")) return "Tài chính - Ngân hàng";
+                return "Khoa Công nghệ thông tin";
+            }
+        }
+
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            
+            reader.onload = function(event) {
+                // Đọc dữ liệu dưới dạng ArrayBuffer
+                const data = new Uint8Array(event.target.result);
+                
+                // Dùng SheetJS để phân tích file Excel
+                const workbook = XLSX.read(data, {type: 'array'});
+                
+                // Lấy sheet đầu tiên trong file
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                
+                // Chuyển đổi dữ liệu sheet thành mảng 2 chiều (array of arrays)
+                const rows = XLSX.utils.sheet_to_json(worksheet, {header: 1});
+                
+                const students = [];
+
+                // Bỏ qua dòng 0 vì thường là dòng tiêu đề (STT, Mã SV, Họ tên)
+                for(let i = 1; i < rows.length; i++) {
+                    let row = rows[i];
+                    
+                    // Bỏ qua các dòng trống
+                    if(row.length === 0) continue;
+
+                    // Gán các cột tương ứng (Cột 0: STT, Cột 1: Mã SV, Cột 2: Tên)
+                    let stt = row[0];
+                    let msv = row[1];
+                    let name = row[2];
+                    
+                    if(msv && name) {
+                        students.push(new Student(stt, msv, name));
+                    }
+                }
+                
+                renderTable(students);
+            };
+
+            // Đọc file dưới dạng nhị phân (cần thiết cho file xlsx)
+            reader.readAsArrayBuffer(file);
+        });
+
+        function renderTable(students) {
+            const tbody = document.querySelector('#studentTable tbody');
+            tbody.innerHTML = ""; 
+
+            students.forEach(student => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${student.stt || ''}</td>
+                    <td>${student.msv}</td>
+                    <td>${student.fullName}</td>
+                    <td>${student.course}</td>
+                    <td>${student.department}</td>
+                    <td>${student.email}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
